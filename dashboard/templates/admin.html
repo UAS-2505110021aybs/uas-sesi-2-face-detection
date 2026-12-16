@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin — UAS Sesi 2 Face Detection</title>
+  <style>
+    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:#0f172a; color:#f1f5f9; padding:20px; }
+    .wrap { max-width:720px; margin:0 auto; }
+    .card { background:#1e293b; border:1px solid #334155; border-radius:12px; padding:18px; }
+    button { background:#ef4444; color:#fff; font-weight:700; border:none; padding:10px 16px; border-radius:8px; cursor:pointer; }
+    a { color:#38bdf8; }
+    #msg { margin-top:12px; font-size:0.95rem; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Panel Admin — Manajemen Riwayat Pengunjung</h1>
+    <p><a href="/">&larr; Kembali ke Halaman Publik</a></p>
+    <div class="card">
+      <p>Halaman ini dan endpoint <code>/api/logs/clear</code> wajib dilindungi dengan <strong>HTTP Basic Auth</strong> pada Nginx Azure.</p>
+      <button id="clearBtn" onclick="clearLogs()">Hapus Semua Riwayat Deteksi</button>
+      <div id="msg"></div>
+    </div>
+  </div>
+  <script>
+    async function clearLogs() {
+      if (!confirm("Yakin ingin menghapus seluruh riwayat deteksi di database?")) return;
+      const msg = document.getElementById("msg");
+      msg.textContent = "Menghapus...";
+      try {
+        const res = await fetch("/api/logs/clear", { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        msg.style.color = "#86efac";
+        msg.textContent = data.message || "Berhasil dihapus.";
+      } catch (e) {
+        msg.style.color = "#fca5a5";
+        msg.textContent = "Gagal: " + e.message;
+      }
+    }
+  </script>
+</body>
+</html>
