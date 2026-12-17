@@ -3,24 +3,27 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>UAS Sesi 2 — Edge AI Face Detection</title>
+  <title>UAS Sesi 2 — HA Edge AI Face Detection Cluster</title>
   <style>
-    :root { --bg:#0f172a; --card:#1e293b; --border:#334155; --text:#f1f5f9; --muted:#94a3b8; --accent:#22c55e; }
+    :root { --bg:#0f172a; --card:#1e293b; --border:#334155; --text:#f1f5f9; --muted:#94a3b8; --accent:#22c55e; --blue:#38bdf8; }
     * { box-sizing:border-box; }
     body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); padding:16px; }
-    .wrap { max-width:960px; margin:0 auto; }
+    .wrap { max-width:980px; margin:0 auto; }
     .topbar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
     a.btn-link { color:#f8fafc; background:#334155; text-decoration:none; padding:8px 12px; border-radius:8px; font-size:0.85rem; }
     .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:16px; }
     .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
     input[type=file] { flex:1; min-width:220px; background:#0f172a; color:var(--text); border:1px solid var(--border); padding:10px; border-radius:8px; }
+    label.score-box { display:flex; align-items:center; gap:8px; background:#0f172a; border:1px solid var(--border); padding:8px 12px; border-radius:8px; font-size:0.85rem; color:var(--muted); }
+    input[type=number] { width:70px; background:#1e293b; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:4px 6px; }
     button { background:var(--accent); color:#052e16; font-weight:700; border:none; padding:11px 18px; border-radius:8px; cursor:pointer; }
     button:disabled { opacity:0.5; cursor:not-allowed; }
     .badge { display:inline-block; padding:4px 10px; border-radius:999px; font-size:0.8rem; background:#0f172a; border:1px solid var(--border); margin-right:6px; margin-bottom:6px; }
     .badge strong { color:var(--accent); }
+    .badge.worker strong { color:var(--blue); }
     .err { color:#fecaca; background:#450a0a; border:1px solid #991b1b; padding:10px 12px; border-radius:8px; margin-top:12px; display:none; }
     img.preview { width:100%; max-height:520px; object-fit:contain; border-radius:8px; border:1px solid var(--border); background:#020617; margin-top:12px; }
-    table { width:100%; border-collapse:collapse; font-size:0.85rem; margin-top:8px; }
+    table { width:100%; border-collapse:collapse; font-size:0.84rem; margin-top:8px; }
     th, td { text-align:left; padding:8px; border-bottom:1px solid var(--border); }
     th { color:var(--muted); font-weight:600; }
   </style>
@@ -29,15 +32,19 @@
   <div class="wrap">
     <div class="topbar">
       <div>
-        <h1 style="margin:0; font-size:1.45rem;">Edge AI Face Detection &amp; Visitor Log</h1>
-        <p style="margin:4px 0 0; color:#94a3b8; font-size:0.9rem;">UAS Sesi 2 — YuNet ONNX + SQLite Persisten (Jetson Edge &harr; Azure HTTPS)</p>
+        <h1 style="margin:0; font-size:1.45rem;">Edge AI Face Detection Cluster &amp; Visitor Log</h1>
+        <p style="margin:4px 0 0; color:#94a3b8; font-size:0.9rem;">UAS Sesi 2 — YuNet ONNX + SQLite WAL Persisten (Multi-Replica Jetson &harr; Azure Gateway)</p>
       </div>
-      <a class="btn-link" href="/admin">Panel Admin</a>
+      <a class="btn-link" href="/admin">Panel Admin (Basic Auth)</a>
     </div>
 
     <div class="card">
       <form id="uploadForm" class="row">
         <input id="fileInput" type="file" accept="image/*" required />
+        <label class="score-box">
+          <span>Score Thresh:</span>
+          <input id="scoreInput" type="number" min="0.20" max="0.95" step="0.05" value="0.60" />
+        </label>
         <button id="submitBtn" type="submit">Deteksi Wajah</button>
       </form>
       <div id="errBox" class="err"></div>
@@ -49,13 +56,13 @@
 
     <div class="card">
       <div class="row" style="justify-content:space-between;">
-        <h2 style="margin:0; font-size:1.1rem;">Riwayat Pengunjung (SQLite Persisten di Jetson)</h2>
+        <h2 style="margin:0; font-size:1.1rem;">Riwayat Pengunjung &amp; Distribusi Worker (Shared SQLite WAL)</h2>
         <button type="button" onclick="loadLogs()">Refresh Riwayat</button>
       </div>
       <div id="logSummary" style="margin-top:10px;"></div>
       <table>
-        <thead><tr><th>ID</th><th>Waktu (UTC)</th><th>File</th><th>Wajah</th><th>Latensi</th><th>Suhu SoC</th><th>Server</th></tr></thead>
-        <tbody id="logBody"><tr><td colspan="7" style="color:#94a3b8;">Memuat riwayat...</td></tr></tbody>
+        <thead><tr><th>ID</th><th>Waktu (UTC)</th><th>File</th><th>Wajah</th><th>Latensi</th><th>Suhu SoC</th><th>Worker</th><th>Arch</th></tr></thead>
+        <tbody id="logBody"><tr><td colspan="8" style="color:#94a3b8;">Memuat riwayat...</td></tr></tbody>
       </table>
     </div>
   </div>
@@ -63,6 +70,7 @@
   <script>
     const form = document.getElementById("uploadForm");
     const fileInput = document.getElementById("fileInput");
+    const scoreInput = document.getElementById("scoreInput");
     const submitBtn = document.getElementById("submitBtn");
     const errBox = document.getElementById("errBox");
     const resultBox = document.getElementById("resultBox");
@@ -73,17 +81,23 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
         const srv = data.server || {};
+        const wc = data.worker_counts || {};
+        const workerBadges = Object.entries(wc).map(
+          ([k, v]) => `<span class="badge worker">${k}: <strong>${v} req</strong></span>`
+        ).join("");
         document.getElementById("logSummary").innerHTML =
           `<span class="badge">Total Catatan: <strong>${data.total_records ?? 0}</strong></span>` +
           `<span class="badge">Total Wajah: <strong>${data.total_faces ?? 0}</strong></span>` +
+          `<span class="badge worker">Responder: <strong>${srv.worker_id || srv.hostname || "-"}</strong></span>` +
           `<span class="badge">Edge Arch: <strong>${srv.architecture || "-"}</strong></span>` +
-          `<span class="badge">Kernel: <strong>${srv.kernel || "-"}</strong></span>`;
-        const rows = (data.logs || []).map(r =>
-          `<tr><td>#${r.id}</td><td>${(r.timestamp||"").replace("T"," ").slice(0,19)}</td><td>${r.filename} (${r.file_size_kb} KB)</td><td><strong>${r.face_count}</strong></td><td>${r.inference_ms} ms</td><td>${r.soc_temp_c !== null ? r.soc_temp_c + " °C" : "-"}</td><td>${r.architecture || "-"}</td></tr>`
+          `<span class="badge">Kernel: <strong>${srv.kernel || "-"}</strong></span>` +
+          workerBadges;
+        const rows = (data.logs || []).slice(0, 30).map(r =>
+          `<tr><td>#${r.id}</td><td>${(r.timestamp||"").replace("T"," ").slice(0,19)}</td><td>${r.filename} (${r.file_size_kb} KB)</td><td><strong>${r.face_count}</strong></td><td>${r.inference_ms} ms</td><td>${r.soc_temp_c !== null ? r.soc_temp_c + " °C" : "-"}</td><td><strong>${r.worker_id || "-"}</strong></td><td>${r.architecture || "-"}</td></tr>`
         ).join("");
-        document.getElementById("logBody").innerHTML = rows || `<tr><td colspan="7" style="color:#94a3b8;">Belum ada riwayat deteksi.</td></tr>`;
+        document.getElementById("logBody").innerHTML = rows || `<tr><td colspan="8" style="color:#94a3b8;">Belum ada riwayat deteksi.</td></tr>`;
       } catch (e) {
-        document.getElementById("logBody").innerHTML = `<tr><td colspan="7" style="color:#fca5a5;">Gagal memuat riwayat: ${e.message}</td></tr>`;
+        document.getElementById("logBody").innerHTML = `<tr><td colspan="8" style="color:#fca5a5;">Gagal memuat riwayat: ${e.message}</td></tr>`;
       }
     }
 
@@ -93,10 +107,11 @@
       const file = fileInput.files[0];
       if (!file) return;
       submitBtn.disabled = true;
-      submitBtn.textContent = "Mendeteksi wajah...";
+      submitBtn.textContent = "Mendeteksi di Cluster Edge AI...";
       try {
         const fd = new FormData();
         fd.append("image", file);
+        if (scoreInput.value) fd.append("score", scoreInput.value);
         const res = await fetch("/api/detect-faces", { method: "POST", body: fd });
         const text = await res.text();
         let data;
@@ -105,8 +120,10 @@
 
         const srv = data.server || {};
         document.getElementById("metaBadges").innerHTML =
+          `<span class="badge worker">Worker Node: <strong>${srv.worker_id || srv.hostname || "-"}</strong></span>` +
           `<span class="badge">Jumlah Wajah: <strong>${data.face_count}</strong></span>` +
           `<span class="badge">Latensi: <strong>${data.inference_ms} ms</strong></span>` +
+          `<span class="badge">Score: <strong>${data.score_thresh}</strong></span>` +
           `<span class="badge">Arch: <strong>${srv.architecture}</strong></span>` +
           `<span class="badge">Kernel: <strong>${srv.kernel}</strong></span>` +
           (srv.soc_temp_c !== null && srv.soc_temp_c !== undefined ? `<span class="badge">SoC Temp: <strong>${srv.soc_temp_c} °C</strong></span>` : "");

@@ -18,11 +18,11 @@ class YuNetFaceDetector:
         self.nms_thresh = nms_thresh
         self.top_k = top_k
 
-    def detect(self, image_bgr: np.ndarray):
+    def detect(self, image_bgr: np.ndarray, score_thresh: float = None):
+        thresh = float(score_thresh) if score_thresh is not None else self.score_thresh
         h, w = image_bgr.shape[:2]
         # Skala input jika terlalu besar agar inferensi cepat & hemat RAM
         max_side = 1280
-        scale = 1.0
         proc = image_bgr
         if max(h, w) > max_side:
             scale = max_side / float(max(h, w))
@@ -33,7 +33,7 @@ class YuNetFaceDetector:
             self.model_path,
             "",
             (pw, ph),
-            self.score_thresh,
+            thresh,
             self.nms_thresh,
             self.top_k,
         )
