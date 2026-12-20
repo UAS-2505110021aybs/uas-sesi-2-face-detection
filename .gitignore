@@ -1,0 +1,26 @@
+﻿# env & secrets
+**/.env
+**/.htpasswd
+**/htpasswd
+**/*.pem
+**/*.key
+**/*.crt
+
+# database & data
+**/data/
+**/*.db
+**/*.db-wal
+**/*.db-shm
+
+# ssl
+**/ssl/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# os
+.DS_Store
+Thumbs.db
